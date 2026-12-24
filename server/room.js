@@ -809,7 +809,7 @@ export class Room {
         targetId: turn.targetId,
         aim: turn.aim,
         ticks: turn.ticks,
-        endsAt: this.phaseEndsAt,
+        turnEndsAt: this.phaseEndsAt,
       },
       shot: shot && {
         id: shot.id,
