@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: mine-raft-wars
+    runtime: node
+    plan: free
+    # Rooms live in memory, so run exactly one instance.
+    numInstances: 1
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
