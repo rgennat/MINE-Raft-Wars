@@ -436,8 +436,7 @@ class ShotSim {
     const x = this.toLocal(at.x);
     const playerIds = [];
     for (const m of this.enemy.modules) {
-      if (Math.abs(x - m.ox) > WORLD.MODULE_W / 2 + 40) continue;
-      if (Math.abs(x - m.ox) > this.weapon.smoke.radius && this.enemy.modules.length > 1) continue;
+      if (Math.abs(x - m.ox) > this.weapon.smoke.radius) continue;
       m.smoked = true;
       playerIds.push(m.playerId);
     }
