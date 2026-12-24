@@ -3,15 +3,17 @@ import { THEMES } from './themes.js';
 
 // Raft-local coordinates: x = 0 is the module centre, +x is the front (toward
 // the enemy). Parts are boxes that stop projectiles; crew are never blocked by
-// them, so cover can't also act as a guard rail against knockoffs.
+// them, so cover can't also act as a guard rail against knockoffs. Towers do have
+// low rails: `brace` is the share of a knock that crew standing up there feel,
+// which offsets how much further anyone launched from that height would travel.
 
 const DECK = WORLD.DECK_Y;
 
 const TIERS = [
   { crew: [44, -46], front: null, tower: null },
   { crew: [42, -46], front: { x0: 72, x1: 86, h: 30 }, tower: null },
-  { crew: [44, -4], front: { x0: 72, x1: 87, h: 34 }, tower: { x0: -88, x1: -34, h: 60, parapet: 15 } },
-  { crew: [44, -4], front: { x0: 71, x1: 88, h: 38 }, tower: { x0: -89, x1: -33, h: 84, parapet: 19 } },
+  { crew: [44, 0], front: { x0: 72, x1: 87, h: 36 }, tower: { x0: -84, x1: -28, h: 60, parapet: 16, brace: 0.7 } },
+  { crew: [44, 0], front: { x0: 71, x1: 88, h: 42 }, tower: { x0: -85, x1: -27, h: 84, parapet: 22, brace: 0.64 } },
 ];
 
 // Small silhouette differences. The balance suite checks that they stay fair.
@@ -42,8 +44,8 @@ function buildLayout(themeId, tier) {
     const top = DECK - t.tower.h - s.tower;
     parts.push({ id: 'tower', kind: 'tower', x0, x1, y0: top, y1: DECK });
     parts.push({ id: 'upper', kind: 'upper', x0: x1 - 8, x1, y0: top - t.tower.parapet, y1: top });
-    platforms.push({ x0, x1, y: top });
-    crew.push({ x: (x0 + x1) / 2 - 3, y: top });
+    platforms.push({ x0, x1, y: top, brace: t.tower.brace });
+    crew.push({ x: (x0 + x1) / 2 - 2, y: top });
   }
   return Object.freeze({ width: WORLD.MODULE_W, deckY: DECK, crew, parts, platforms });
 }

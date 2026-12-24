@@ -59,10 +59,10 @@ class ShotSim {
 
     this.boxes = this.buildBoxes();
     this.surfaces = this.enemy.modules.flatMap((m) =>
-      raftLayout(m.theme, m.tier).platforms.map((p) => ({ x0: m.ox + p.x0, x1: m.ox + p.x1, y: p.y })),
+      raftLayout(m.theme, m.tier).platforms.map((p) => ({ x0: m.ox + p.x0, x1: m.ox + p.x1, y: p.y, brace: p.brace })),
     );
     const half = this.enemy.width / 2;
-    this.surfaces.push({ x0: -half, x1: half, y: WORLD.DECK_Y });
+    this.surfaces.push({ x0: -half, x1: half, y: WORLD.DECK_Y, brace: 1 });
     this.bodies = this.enemy.crew.filter((c) => c.alive).map((c) => ({ c, vx: 0, vy: 0, mode: 'idle', fellFrom: c.y, track: null }));
   }
 
@@ -331,8 +331,9 @@ class ShotSim {
         caught.push(b);
         this.damage(b, w.splash * reach.damage * at.power, 'splash');
         const dx = b.c.x - this.toLocal(at.x);
-        b.vx += w.knock * reach.knock * at.power * clamp(dx / 28, -1, 1);
-        this.lift(b, w.knock * reach.knock * at.power * w.lift);
+        const knock = w.knock * reach.knock * at.power * this.brace(b);
+        b.vx += knock * clamp(dx / 28, -1, 1);
+        this.lift(b, knock * w.lift);
       }
     }
     if (w.zone) this.addZone(at);
@@ -370,8 +371,17 @@ class ShotSim {
     this.emit(how, { cause, raftId: this.enemy.id, crewId: body.c.id, x: r1(this.toWorld(body.c.x)) });
   }
 
-  knockAlong(body, p, knock) {
-    if (!knock) return;
+  /** Tower rails absorb part of a knock; anyone already airborne gets no help. */
+  brace(body) {
+    if (body.mode === 'air') return 1;
+    return this.surfaceUnder(body.c.x, body.c.y)?.brace ?? 1;
+  }
+
+  knockAlong(body, p, fullKnock) {
+    if (!fullKnock) return;
+    // Headshots tip crew over; hits at the feet barely shift them.
+    const height = clamp((body.c.y - p.y) / CREW.HEIGHT, 0, 1);
+    const knock = fullKnock * this.brace(body) * (0.8 + 0.4 * height);
     const speed = Math.hypot(p.vx, p.vy) || 1;
     const flat = 0.65 + 0.35 * (Math.abs(p.vx) / speed);
     body.vx += Math.sign(p.vx || -this.place.dir) * this.place.dir * knock * flat;
@@ -442,7 +452,9 @@ class ShotSim {
   startVortex(p, at, body) {
     const { seconds, radius } = this.weapon.vortex;
     this.emit('vortex', { x: r1(at.x), y: r1(at.y), radius, seconds });
-    const pull = { x: this.toLocal(at.x), at };
+    // The centre stays over the deck, so the pull alone can't drag crew into the water.
+    const inside = this.enemy.width / 2 - 12;
+    const pull = { x: clamp(this.toLocal(at.x), -inside, inside), at };
     this.pulls.push(pull);
     if (body) this.damage(body, this.weapon.direct, 'direct');
     this.queue.push({
