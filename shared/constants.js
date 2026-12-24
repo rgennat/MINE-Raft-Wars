@@ -53,6 +53,7 @@ export const TIMING = {
   FORFEIT_MS: 2 * 60_000,
   ROOM_TTL_MS: 24 * 60 * 60_000,
   AIM_EMIT_MS: 100,
+  AIM_SETTLE_MS: 220,
 };
 
 export const ROOM = {

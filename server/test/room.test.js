@@ -119,7 +119,7 @@ test('only the host, with the right token, can use host actions', async () => {
   assert.equal((await host.host('mode', 'constructor')).ok, false);
   assert.equal((await host.host('round_target', 99)).ok, false);
   assert.equal((await host.host('mode', 'clash')).ok, true);
-  assert.equal(guest.state?.mode ?? 'clash', 'clash');
+  await guest.until((s) => s.mode === 'clash');
 });
 
 test('transferring host issues a new token and retires the old one', async () => {
@@ -177,9 +177,12 @@ test('live aim reaches the others but not the shooter, and bad values are droppe
   me.socket.emit('aim', { angle: 999, power: 50, weaponId: 'tennis_ball', turnId: turn.id });
   other.socket.emit('aim', { angle: 10, power: 50, weaponId: 'tennis_ball', turnId: turn.id });
   me.socket.emit('aim', { angle: 33, power: 44, weaponId: 'tennis_ball', turnId: turn.id });
+  me.socket.emit('aim', { angle: 34, power: 45, weaponId: 'tennis_ball', turnId: turn.id, settled: true });
   await new Promise((r) => setTimeout(r, 120));
   const got = other.log.filter((l) => l.event === 'aim_update').map((l) => l.data);
-  assert.deepEqual(got, [{ turnId: turn.id, angle: 33, power: 44, weaponId: 'tennis_ball' }]);
+  // The resting aim is guaranteed; the ones before it may be dropped.
+  assert.deepEqual(got.at(-1), { turnId: turn.id, angle: 34, power: 45, weaponId: 'tennis_ball', settled: true });
+  assert.ok(got.every((a) => [33, 34].includes(a.angle)));
   assert.ok(!me.log.some((l) => l.event === 'aim_update'));
 });
 

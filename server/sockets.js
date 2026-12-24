@@ -9,7 +9,7 @@ export function attachGame(httpServer, options = {}) {
     ...options,
     send: (socketId, event, data) => {
       const socket = io.sockets.sockets.get(socketId);
-      if (event === 'aim_update') socket?.volatile.emit(event, data);
+      if (event === 'aim_update' && !data.settled) socket?.volatile.emit(event, data);
       else socket?.emit(event, data);
     },
   });

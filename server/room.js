@@ -587,7 +587,7 @@ export class Room {
     const aim = cleanAim(payload);
     if (!aim || payload.turnId !== this.turn.id || !this.hasWeapon(player, payload.weaponId)) return;
     this.turn.aim = { ...aim, weaponId: payload.weaponId };
-    this.emit('aim_update', { turnId: this.turn.id, ...this.turn.aim }, player.id);
+    this.emit('aim_update', { turnId: this.turn.id, ...this.turn.aim, settled: payload.settled === true }, player.id);
   }
 
   fire(player, payload) {

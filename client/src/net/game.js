@@ -143,9 +143,15 @@ export async function leaveRoom() {
 let aimTimer = null;
 let aimNext = null;
 let aimSentAt = 0;
-/** Share the shooter's aim about ten times a second, always ending on the latest value. */
+let settleTimer = null;
+/**
+ * Share the shooter's aim about ten times a second. Those updates may be
+ * dropped on a slow link, so the resting aim is sent once more, reliably.
+ */
 export function sendAim(aim) {
   aimNext = aim;
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => socket.connected && socket.emit('aim', { ...aim, settled: true }), TIMING.AIM_SETTLE_MS);
   if (aimTimer) return;
   aimTimer = setTimeout(
     () => {
@@ -158,6 +164,7 @@ export function sendAim(aim) {
 }
 export const cancelAim = () => {
   clearTimeout(aimTimer);
+  clearTimeout(settleTimer);
   aimTimer = null;
 };
 
