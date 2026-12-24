@@ -51,9 +51,9 @@ export class BattleScene {
     this.fx = new Effects();
     this.state = null;
     this.aim = null;
-    this.preview = null;
     this.view = 'auto';
     this.insets = { top: 0, bottom: 0 };
+    this.wantedInsets = { top: 0, bottom: 0 };
     this.cam = { x: 0, y: -160, zoom: 0.8, ready: false };
     this.drift = 0;
     this.pan = null;
@@ -85,17 +85,18 @@ export class BattleScene {
   resize() {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
+    if (this.w !== w || this.h !== h) this.cam.ready = false;
     this.w = w;
     this.h = h;
     this.dpr = Math.min(window.devicePixelRatio || 1, this.touch ? 2 : 2.5) * this.quality;
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
-    this.cam.ready = false;
   }
 
+  /** Space covered by the HUD. The camera eases to a new size so the view never jumps. */
   setInsets(top, bottom) {
-    if (this.insets.top === top && this.insets.bottom === bottom) return;
-    this.insets = { top, bottom };
+    this.wantedInsets = { top, bottom };
+    if (!this.cam.ready) this.insets = { ...this.wantedInsets };
   }
 
   // --- state ----------------------------------------------------------------
@@ -128,24 +129,18 @@ export class BattleScene {
     }
     if (state.phase === 'round_end' && before?.phase !== 'round_end' && state.lastTicks?.length) this.pendingTicks = { at: this.time, events: state.lastTicks };
     if (state.shot?.id !== before?.shot?.id) this.shotClock = null;
+    else if (state.shot && state.shot.rev !== before.shot.rev && this.shotClock != null) this.shotClock = Math.min(this.shotClock, state.shot.splitAt - 0.01);
   }
 
   duelNow() {
     const { mode, turn, shot, battle, phase } = this.state;
     if (mode === 'clash') return { left: 'left', right: 'right', attacker: shot?.duel.attacker ?? this.raftOf(turn?.shooterId)?.id ?? 'left' };
     if (shot) return shot.duel;
-    if (turn) return { left: turn.shooterId, right: turn.targetId ?? this.preview, attacker: 'left' };
+    if (turn) return { left: turn.shooterId, right: turn.targetId, attacker: 'left' };
     if (this.duel && phase === 'round_end') return this.duel;
     const mine = battle.rafts.find((r) => r.id === this.meId) ?? battle.rafts[0];
     const other = battle.rafts.find((r) => r.id !== mine.id);
     return { left: mine.id, right: other?.id, attacker: 'left' };
-  }
-
-  /** While picking, the shooter sees each candidate before committing. */
-  setPreview(targetId) {
-    if (this.preview === targetId) return;
-    this.preview = targetId;
-    if (this.state?.battle && this.state.phase === 'target') this.setState(this.state);
   }
 
   setAim(aim) {
@@ -206,13 +201,14 @@ export class BattleScene {
     const { battle } = this.state;
     const left = this.raftIn(battle, this.duel.left)?.width ?? WORLD.MODULE_W;
     const right = this.raftIn(battle, this.duel.right)?.width ?? WORLD.MODULE_W;
-    return { x0: -WORLD.GAP / 2 - left - 28, x1: WORLD.GAP / 2 + right + 28 };
+    return { x0: -WORLD.GAP / 2 - left - 42, x1: WORLD.GAP / 2 + right + 42 };
   }
 
   /** y so the water sits low in the frame, leaving the sky for lobs. */
   restY(zoom) {
     const tall = this.usableHeight() / zoom;
-    const below = clamp(tall * 0.16, 46, 150);
+    // Portrait keeps a strip of open water for the buttons above the panel.
+    const below = Math.max(clamp(tall * 0.16, 46, 150), this.h > this.w ? 74 / zoom : 0);
     return below - tall / 2;
   }
 
@@ -237,10 +233,9 @@ export class BattleScene {
     if (this.view !== 'auto' && phase === 'aim') {
       const spot = this.shooterSpot();
       if (spot) {
-        const mine = this.view === 'mine';
         const zoom = clamp(this.w / 420, fit, 1.1);
         const half = this.w / 2 / zoom;
-        const near = mine ? spot.x : -spot.dir * (WORLD.GAP / 2 + Math.min(half - 30, 170));
+        const near = spot.dir * (WORLD.GAP / 2 + Math.min(half - 30, 170));
         want = { zoom, x: x1 - x0 > half * 2 ? clamp(near, x0 + half, x1 - half) : wide.x };
       }
     }
@@ -248,12 +243,14 @@ export class BattleScene {
   }
 
   moveCamera(dt) {
-    const want = this.wantedCamera();
     if (!this.cam.ready) {
-      Object.assign(this.cam, want, { ready: true });
+      this.insets = { ...this.wantedInsets };
+      Object.assign(this.cam, this.wantedCamera(), { ready: true });
       return;
     }
     const k = 1 - Math.exp(-dt * (this.playing ? 7 : 5));
+    for (const side of ['top', 'bottom']) this.insets[side] += (this.wantedInsets[side] - this.insets[side]) * k;
+    const want = this.wantedCamera();
     this.cam.zoom *= (want.zoom / this.cam.zoom) ** k;
     this.cam.x += (want.x - this.cam.x) * k;
     this.cam.y += (want.y - this.cam.y) * k;
@@ -330,7 +327,8 @@ export class BattleScene {
     }
     const t = this.shotTime;
     // Joining part-way through: apply what already happened without replaying its effects.
-    const since = this.shotClock ?? (t > 0.6 ? t - 0.05 : -1);
+    const behind = t - (this.shotClock ?? 0) > 0.6;
+    const since = behind ? t - 0.05 : (this.shotClock ?? -1);
     if (t > since) {
       for (const e of shot.result.events) if (e.t > since && e.t <= t) this.play(e, shot);
       this.shotClock = t;
@@ -504,6 +502,7 @@ export class BattleScene {
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.y);
     this.pixel = cam.zoom * this.dpr;
+    this.zoom = cam.zoom;
     if (this.pan && !isInset) {
       const old = this.pan.from;
       ctx.save();
@@ -838,10 +837,10 @@ export class BattleScene {
     const { ctx, state, time } = this;
     if (state.phase !== 'aim' && state.phase !== 'target') return;
     const x = spot.dir * spot.crew.x;
-    const unit = Math.max(1, 0.62 / this.cam.zoom);
+    const unit = Math.max(1, 0.62 / this.zoom);
     const bounce = Math.abs(Math.sin(time * 4)) * 6;
     ctx.save();
-    ctx.translate(x, spot.y - 108 - 10 / this.cam.zoom - bounce);
+    ctx.translate(x, spot.y - 108 - 10 / this.zoom - bounce);
     ctx.scale(unit, unit);
     ctx.fillStyle = '#ffe14a';
     ctx.strokeStyle = INK;
@@ -862,11 +861,11 @@ export class BattleScene {
       const launch = launchState({ x, y: spot.y, dir, weapon: WEAPONS[weaponId], angle, power, scale: spot.scale });
       const dots = previewDots(launch);
       dots.forEach((d, i) => {
-        const r = Math.max(4.3 - i * 0.16, (3.1 - i * 0.09) / this.cam.zoom);
+        const r = Math.max(4.3 - i * 0.16, (3.1 - i * 0.09) / this.zoom);
         ctx.globalAlpha = 1 - (i / dots.length) * 0.55;
         ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.arc(d.x, d.y, r + Math.max(1.5, 1.1 / this.cam.zoom), 0, TAU);
+        ctx.arc(d.x, d.y, r + Math.max(1.5, 1.1 / this.zoom), 0, TAU);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
@@ -1011,29 +1010,27 @@ export class BattleScene {
    */
   drawCloseUps() {
     const { state, ctx } = this;
-    this.closeUps = null;
-    if (this.pan || this.playing || state.phase !== 'aim' || this.view !== 'auto' || this.cam.zoom > CLOSE_UP_ZOOM) return;
+    if (this.pan || this.playing || state.phase !== 'aim' || this.view !== 'auto' || this.cam.zoom > CLOSE_UP_ZOOM || this.w > this.h) return;
     const spot = this.shooterSpot();
     const enemy = this.raftIn(state.battle, spot && (this.duel.left === spot.raft.id ? this.duel.right : this.duel.left));
     const tall = this.usableHeight();
-    if (!spot || !enemy || tall < 280) return;
+    if (!spot || !enemy || tall < 230) return;
     const pad = 8;
     const w = Math.min(230, (this.w - pad * 3) / 2);
-    const h = Math.min(tall * 0.33, w * 0.78);
+    const h = Math.min(tall * 0.38, w * 1.05);
     const y = this.insets.top + pad;
     const shooterLeft = spot.dir === 1;
-    const zoom = w / 232;
-    const enemyZoom = Math.max(w / (enemy.width + 34), 0.3);
+    const zoom = Math.max(w / 300, this.cam.zoom * 1.35);
+    const enemyZoom = Math.min(w / (enemy.width + 34), h / 262);
     const ground = (z) => 18 - h / 2 / z;
-    const own = { x: spot.cx + spot.dir * spot.module.ox + spot.dir * 20, y: Math.min(ground(zoom), spot.y - 34 + 0), zoom };
-    if (spot.y > -60) own.y = ground(zoom);
-    const enemyDir = -spot.dir;
+    const own = { x: spot.cx + spot.dir * (spot.module.ox + 58), y: spot.y > -60 ? ground(zoom) : spot.y - 34, zoom };
     const enemyCx = placement(shooterLeft ? 'right' : 'left', enemy.width).cx;
     const views = [
       { x: shooterLeft ? pad : this.w - pad - w, cam: own, color: '#ffe14a' },
-      { x: shooterLeft ? this.w - pad - w : pad, cam: { x: enemyCx + enemyDir * 0, y: ground(enemyZoom), zoom: enemyZoom }, color: '#ff5a3c' },
+      { x: shooterLeft ? this.w - pad - w : pad, cam: { x: enemyCx, y: ground(enemyZoom), zoom: enemyZoom }, color: '#ff5a3c' },
     ];
-    this.closeUps = { bottom: y + h };
+    // A long squad raft gains nothing from a small window; the zoom button covers it.
+    if (enemyZoom < this.cam.zoom * 1.25) views.pop();
     for (const v of views) {
       ctx.save();
       ctx.beginPath();
