@@ -80,9 +80,9 @@ export function Lobby({ state, go }) {
           {host && <section className="panel p-3">
             <Segmented label="Game mode" value={state.mode} onChange={(v) => hostAct('mode', v)} options={Object.values(MODES).map((m) => ({ value: m.id, label: m.name }))} />
             <p className="mt-1.5 px-1 text-[15px] leading-snug">{MODES[state.mode].blurb}</p>
-            <div className="mt-2 flex items-center gap-3">
+            <div className="mt-2 items-center gap-3 sm:flex">
               <span className="font-semibold leading-tight">Round wins to win</span>
-              <div className="flex-1">
+              <div className="flex-1 max-sm:mt-1">
                 <Segmented label="Round wins to win" value={state.roundTarget} onChange={(v) => hostAct('round_target', v)} options={ROOM.ROUND_TARGETS.map((n) => ({ value: n, label: n }))} />
               </div>
             </div>

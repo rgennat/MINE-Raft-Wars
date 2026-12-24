@@ -288,8 +288,10 @@ function Banner({ state, shooter, mine, meId }) {
   } else if (mine) title = phase === 'target' ? 'Pick your target' : 'Your shot!';
   else title = phase === 'target' ? `${shooter.name} is picking a target` : `${shooter.name}'s turn`;
   const big = phase === 'round_end' || phase === 'intro';
+  // Portrait phones show the close-up windows here while aiming, so the banner sits under them.
+  const gap = big ? 'mt-[8%] short:mt-2' : phase === 'aim' ? 'mt-1 max-sm:portrait:mt-[min(54vw,36dvh)]' : 'mt-1';
   return (
-    <div className={`pop z-10 px-3 text-center ${big ? 'mt-[8%] short:mt-2' : 'mt-1'}`} role="status">
+    <div className={`pop z-10 px-3 text-center ${gap}`} role="status">
       <p className={big ? 'logo text-[clamp(2.4rem,10vw,4.2rem)] short:text-5xl' : 'outlined text-2xl sm:text-3xl'}>{title}</p>
       {detail && <p className="outlined mt-1 text-lg">{detail}</p>}
     </div>
