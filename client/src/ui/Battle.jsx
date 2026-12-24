@@ -60,7 +60,7 @@ export function Battle({ state, go }) {
   const aiming = useAiming({ state, me, myTurn, scene, canvas, panel });
   if (aiming.drag || aiming.firing) learned = true;
   const hint = myTurn && !learned;
-  const canSplit = phase === 'shot' && state.shot.shooterId === meId && WEAPONS[state.shot.weaponId].split && state.shot.splitAt == null;
+  const canSplit = useCanSplit(phase === 'shot' && state.shot.shooterId === meId ? state.shot : null);
   const split = () => act('split', { shotId: state.shot.id, at: (serverNow() - state.shot.startedAt) / 1000 });
 
   let controls;
@@ -146,6 +146,18 @@ export function Battle({ state, go }) {
       )}
     </div>
   );
+}
+
+/** True until the shot splits, whether tapped or by itself at the top of its arc. */
+function useCanSplit(shot) {
+  const at = shot && WEAPONS[shot.weaponId].split && shot.splitAt == null ? shot.startedAt + (shot.result.events.find((e) => e.type === 'split')?.t ?? 0) * 1000 : 0;
+  const [spent, setSpent] = useState(0);
+  useEffect(() => {
+    if (!at) return undefined;
+    const timer = setTimeout(() => setSpent(at), Math.max(0, at - serverNow()));
+    return () => clearTimeout(timer);
+  }, [at]);
+  return at > 0 && spent !== at;
 }
 
 function HostTransfer({ state, meId }) {

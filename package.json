@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Real-time multiplayer raft battles for up to 9 friends, in the browser.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "vite build client",
