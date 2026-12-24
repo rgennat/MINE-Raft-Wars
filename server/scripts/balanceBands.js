@@ -24,7 +24,7 @@ export const BANDS = {
     meanUtilityVsMeanPower: 0.55,
   },
 
-  // (c) Tier 1-3 raft designs, hit by all 20 weapons.
+  // (c) Tier 1-3 raft designs, hit by all 21 weapons.
   rafts: {
     impactVsTierMean: 0.08,
     knockoffVsTierMean: 0.03,

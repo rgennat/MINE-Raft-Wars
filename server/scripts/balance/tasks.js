@@ -78,10 +78,11 @@ export function playRound({ a, b, tier, arsenal, first, rng }) {
   let turn = first;
   let shots = 0;
   const fired = { A: 0, B: 0 };
+  const impact = {};
   while (shots < 200) {
     const other = turn === 'A' ? 'B' : 'A';
     tickZones(raftOf(battle, turn));
-    if (!playerAlive(battle, turn)) return { winner: other, shots };
+    if (!playerAlive(battle, turn)) return { winner: other, shots, impact };
     const crew = nextShooter(battle, turn);
     const mod = moduleOf(battle, turn);
     mod.lastSlot = crew.slot;
@@ -89,23 +90,32 @@ export function playRound({ a, b, tier, arsenal, first, rng }) {
     const weaponId = kit[(fired[turn]++ + (first === 'A' ? 0 : 1)) % kit.length];
     const aim = withError(quickShot(battle, turn, other, crew.id, weaponId, rng), rng, mod.smoked);
     mod.smoked = false;
-    battle = shoot(battle, turn, other, crew.id, weaponId, aim).after;
+    const outcome = shoot(battle, turn, other, crew.id, weaponId, aim);
+    const use = (impact[weaponId] ??= { shots: 0, impact: 0 });
+    use.shots += 1;
+    use.impact += scoreShot(battle, other, outcome).impact;
+    battle = outcome.after;
     shots += 1;
-    if (!playerAlive(battle, other)) return { winner: turn, shots };
+    if (!playerAlive(battle, other)) return { winner: turn, shots, impact };
     turn = other;
   }
-  return { winner: null, shots };
+  return { winner: null, shots, impact };
 }
 
 function playMatches({ a, b, tier, count, kit }) {
   const arsenal = kit ? { A: THEMES[a].weapons, B: THEMES[b].weapons } : { A: ['tennis_ball'], B: ['tennis_ball'] };
-  const out = { a, b, tier, games: 0, winsA: 0, winsB: 0, firstWins: 0, shots: 0, mirrored: 0 };
+  const out = { a, b, tier, games: 0, winsA: 0, winsB: 0, firstWins: 0, shots: 0, mirrored: 0, impact: {} };
   for (let n = 0; n < count; n++) {
     const first = n % 2 ? 'B' : 'A';
     const key = ['match', a, b, tier, kit, n];
     const game = playRound({ a, b, tier, arsenal, first, rng: seeded(...key) });
     out.games += 1;
     out.shots += game.shots;
+    for (const [id, use] of Object.entries(game.impact)) {
+      const total = (out.impact[id] ??= { shots: 0, impact: 0 });
+      total.shots += use.shots;
+      total.impact += use.impact;
+    }
     if (game.winner === 'A') out.winsA += 1;
     if (game.winner === 'B') out.winsB += 1;
     if (game.winner === first) out.firstWins += 1;

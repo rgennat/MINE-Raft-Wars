@@ -59,7 +59,7 @@ export function solvePower({ x, y, dir, weapon, angle, tx, ty }) {
   const reach = dx * Math.tan(a) + drop;
   if (dx <= 0 || reach <= 0) return null;
   const speed = Math.sqrt((m.g * dx * dx) / (2 * Math.cos(a) ** 2 * reach));
-  const power = ((speed / weapon.speed - 0.2) / 0.8) * 100;
+  const power = ((speed / weapon.speed - weapon.floor) / (1 - weapon.floor)) * 100;
   return power >= AIM.MIN_POWER && power <= AIM.MAX_POWER ? power : null;
 }
 
@@ -90,7 +90,7 @@ const shooterSpot = (battle, shooterId, crewId) => {
 };
 
 /** Careful search: the shot with the best expected result once aim error is included. */
-export function planShot(battle, shooterId, targetId, crewId, weaponId, { angles = [15, 25, 35, 45, 55, 65, 74], crewIds } = {}) {
+export function planShot(battle, shooterId, targetId, crewId, weaponId, { angles = [10, 17, 25, 35, 45, 55, 65, 74], crewIds } = {}) {
   const weapon = WEAPONS[weaponId];
   const enemy = battle.rafts.find((r) => r.id === targetId);
   const from = shooterSpot(battle, shooterId, crewId);
@@ -121,23 +121,24 @@ export function planShot(battle, shooterId, targetId, crewId, weaponId, { angles
   return best;
 }
 
-/** Quick decision for full matches: try a few random ideas, keep the best one. */
-export function quickShot(battle, shooterId, targetId, crewId, weaponId, rng, ideas = 4) {
+/** Quick decision for full matches: try a few random ideas, then keep the more forgiving of the best two. */
+export function quickShot(battle, shooterId, targetId, crewId, weaponId, rng, ideas = 9) {
   const weapon = WEAPONS[weaponId];
   const enemy = battle.rafts.find((r) => r.id === targetId);
   const from = shooterSpot(battle, shooterId, crewId);
   const points = targetPoints(weapon, enemy);
-  let best = { angle: 50, power: 65, value: -1 };
-  for (let i = 0; i < ideas * 2 && ideas > 0; i++) {
-    const angle = 15 + rng() * 60;
+  const value = (aim) => scoreShot(battle, targetId, shoot(battle, shooterId, targetId, crewId, weaponId, aim)).impact;
+  const options = [];
+  for (let tries = 0; tries < ideas * 3 && options.length < ideas; tries++) {
+    const angle = 10 + rng() * 65;
     const point = points[Math.floor(rng() * points.length)];
     const power = solvePower({ ...from, weapon, angle, ...point });
-    if (power == null) continue;
-    ideas -= 1;
-    const value = scoreShot(battle, targetId, shoot(battle, shooterId, targetId, crewId, weaponId, { angle, power })).impact;
-    if (value > best.value) best = { angle, power, value };
+    if (power != null) options.push({ angle, power, value: value({ angle, power }) });
   }
-  return best;
+  if (!options.length) return { angle: 50, power: 65 };
+  options.sort((a, b) => b.value - a.value);
+  const [first, second] = options.slice(0, 2).map((o) => ({ ...o, value: o.value + value(withError(o, rng)) + value(withError(o, rng)) }));
+  return second && second.value > first.value ? second : first;
 }
 
 export function withError(aim, rng, smoked = false) {

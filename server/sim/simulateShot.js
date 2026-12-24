@@ -36,6 +36,9 @@ function crosses(ax, ay, bx, by, b) {
   return true;
 }
 
+const flipX = (x) => (x === 0 ? 0 : -x);
+const mirrorObstacle = (o) => ({ ...o, x: flipX(o.x), boxes: o.boxes.map((b) => ({ ...b, x0: flipX(b.x1), x1: flipX(b.x0) })) });
+
 class ShotSim {
   constructor(battle, duel, shot) {
     this.battle = battle;
@@ -54,8 +57,12 @@ class ShotSim {
     const attackerLeft = duel.attacker === 'left';
     this.own = attackerLeft ? left : right;
     this.enemy = attackerLeft ? right : left;
-    this.ownPlace = placement(attackerLeft ? 'left' : 'right', this.own.width);
-    this.place = placement(attackerLeft ? 'right' : 'left', this.enemy.width);
+    // Everything is resolved as if the attacker were on the left, then flipped
+    // back on the way out, so neither side can gain from floating-point luck.
+    this.flip = !attackerLeft;
+    this.ownPlace = placement('left', this.own.width);
+    this.place = placement('right', this.enemy.width);
+    this.obstacles = this.flip ? battle.obstacles.map(mirrorObstacle) : battle.obstacles;
 
     this.boxes = this.buildBoxes();
     this.surfaces = this.enemy.modules.flatMap((m) =>
@@ -88,7 +95,7 @@ class ShotSim {
     }
     const half = this.enemy.width / 2;
     add('hull', -half, half, WORLD.DECK_Y, WORLD.WATER_Y);
-    for (const o of this.battle.obstacles) for (const b of o.boxes) boxes.push({ kind: 'obstacle', type: o.type, floats: o.floats, ...b });
+    for (const o of this.obstacles) for (const b of o.boxes) boxes.push({ kind: 'obstacle', type: o.type, floats: o.floats, ...b });
     return boxes;
   }
 
@@ -161,6 +168,7 @@ class ShotSim {
 
     for (const box of this.boxes) {
       if (p.passed.has(box) || !touches(p, box)) continue;
+      if (box.kind === 'tower' && this.bodies.some((b) => b.c.alive && p.y > b.c.y - CREW.HEIGHT && this.inFrontOf(b, box))) continue;
       const fromTop = prevY + p.r <= box.y0 + 1.5;
       this.hitBox(p, box, fromTop, prevX, prevY);
       return;
@@ -273,7 +281,7 @@ class ShotSim {
     p.x += p.vx * DT;
     p.skim.left -= Math.abs(p.vx) * DT;
     p.y = TORPEDO_Y;
-    for (const o of this.battle.obstacles) {
+    for (const o of this.obstacles) {
       const { x0, x1, y0 } = o.boxes[0];
       const reach = 26;
       if (p.x < x0 - reach || p.x > x1 + reach) continue;
@@ -352,8 +360,15 @@ class ShotSim {
     const d = Math.hypot(dx, dy);
     if (d >= w.blast) return null;
     const f = 1 - (1 - w.edge) * (d / w.blast);
-    const shielded = this.boxes.some((box) => COVER_KINDS.has(box.kind) && crosses(at.x, at.y, cx, cy, box));
+    const shielded = !w.underCover && this.boxes.some((box) => COVER_KINDS.has(box.kind) && !this.inFrontOf(b, box) && crosses(at.x, at.y, cx, cy, box));
     return shielded ? { damage: f * SHIELD.damage, knock: f * SHIELD.knock } : { damage: f, knock: f };
+  }
+
+  /** Deck crew pushed back to a tower stand in front of it, not inside it. */
+  inFrontOf(body, box) {
+    if (box.kind !== 'tower' || body.c.y <= box.y0 + 1) return false;
+    const x = this.toWorld(body.c.x);
+    return x + CREW.HALF_W > box.x0 && x - CREW.HALF_W < box.x1;
   }
 
   damage(body, amount, cause) {
@@ -435,7 +450,7 @@ class ShotSim {
     const half = this.enemy.width / 2;
     const toward = body.c.x > 0 && half - body.c.x < half + body.c.x ? 1 : -1;
     body.mode = 'bubble';
-    body.vx = (toward * drift) / seconds;
+    body.vx = (toward * drift * this.brace(body)) / seconds;
     body.vy = -rise / seconds;
     this.emit('bubble', { crewId: body.c.id, raftId: this.enemy.id, seconds });
     this.queue.push({
@@ -567,6 +582,14 @@ class ShotSim {
     b.track.push([r3(this.t), r1(b.c.x), r1(b.c.y)]);
   }
 
+  flipOutput() {
+    for (const track of this.tracks) for (const point of track.points) point[1] = flipX(point[1]);
+    for (const e of this.events) {
+      if ('x' in e) e.x = flipX(e.x);
+      if ('dir' in e) e.dir = -e.dir;
+    }
+  }
+
   // --- main loop -----------------------------------------------------------
 
   run() {
@@ -591,6 +614,7 @@ class ShotSim {
       const busy = this.projectiles.length || this.queue.length || this.bodies.some((b) => b.mode !== 'idle' && b.mode !== 'gone');
       if (!busy) break;
     }
+    if (this.flip) this.flipOutput();
     return {
       weaponId: this.weapon.id,
       duration: r3(this.t),

@@ -13,8 +13,9 @@ import { runTask } from './balance/tasks.js';
 // Every shot goes through server/sim/simulateShot.js, the code the game server runs.
 
 const SHOTS_PER_LAYOUT = 8;
+const STANDARD_SHOTS_PER_LAYOUT = 60; // one design stands in for nine
 const TOWER_SHOTS = 25;
-const STANDARD_MATCHES = 600;
+const STANDARD_MATCHES = 1200;
 const KIT_MATCHES = 110;
 
 async function runAll(tasks) {
@@ -60,7 +61,7 @@ async function main() {
   const pairs = THEME_IDS.flatMap((a, i) => THEME_IDS.slice(i + 1).map((b) => [a, b]));
   for (const [a, b] of pairs) tasks.push({ kind: 'matches', a, b, tier: 0, count: STANDARD_MATCHES, kit: false });
   for (const [a, b] of pairs) for (let tier = 0; tier <= MAX_TIER; tier++) tasks.push({ kind: 'matches', a, b, tier, count: KIT_MATCHES, kit: true });
-  for (const weaponId of WEAPON_IDS) for (const d of designs()) tasks.push({ kind: 'shots', weaponId, ...d, shots: SHOTS_PER_LAYOUT });
+  for (const weaponId of WEAPON_IDS) for (const d of designs()) tasks.push({ kind: 'shots', weaponId, ...d, shots: d.tier ? SHOTS_PER_LAYOUT : STANDARD_SHOTS_PER_LAYOUT });
   for (const d of designs()) {
     if (d.tier >= 2) tasks.push({ kind: 'tower', ...d, shots: TOWER_SHOTS });
     tasks.push({ kind: 'sides', ...d });
@@ -198,7 +199,7 @@ async function main() {
     const worst = Math.max(...sides.map((s) => s.worst));
     check('c', 'Left and right rafts react identically to mirrored shots', worst <= 0.11, `largest difference ${worst.toFixed(2)} over ${sides.reduce((s, x) => s + x.shots, 0).toLocaleString('en-US')} shots`);
     sections.push(
-      `## (c) Rafts\n\nAll 20 weapons fired at each design. "Tower" compares deliberate lobs at the third crew member with lobs at deck crew.\n\n${table(
+      `## (c) Rafts\n\nAll 21 weapons fired at each design. "Tower" compares deliberate lobs at the third crew member with lobs at deck crew.\n\n${table(
         ['Raft', 'Theme', 'Tier', 'Impact taken', 'vs tier', 'Knockoff', 'Shots to sink', 'Tower vs deck', 'Tower / deck knockoff'],
         rows.map((r) => [
           r.tier ? THEMES[r.theme].rafts[r.tier] : 'Standard Raft',

@@ -15,7 +15,7 @@ export function rangeScale(leftWidth, rightWidth) {
   return Math.max(1, Math.sqrt((span * 1.1) / 1250));
 }
 
-export const launchSpeed = (weapon, power, scale = 1) => weapon.speed * scale * (0.2 + 0.8 * (power / 100));
+export const launchSpeed = (weapon, power, scale = 1) => weapon.speed * scale * (weapon.floor + (1 - weapon.floor) * (power / 100));
 
 /** Muzzle position and velocity for a crew member standing at (x, y). */
 export function launchState({ x, y, dir, weapon, angle, power, scale = 1 }) {

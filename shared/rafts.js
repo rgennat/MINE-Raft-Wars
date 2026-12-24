@@ -12,8 +12,8 @@ const DECK = WORLD.DECK_Y;
 const TIERS = [
   { crew: [44, -46], front: null, tower: null },
   { crew: [42, -46], front: { x0: 72, x1: 86, h: 30 }, tower: null },
-  { crew: [44, 0], front: { x0: 72, x1: 87, h: 36 }, tower: { x0: -84, x1: -28, h: 60, parapet: 16, brace: 0.7 } },
-  { crew: [44, 0], front: { x0: 71, x1: 88, h: 42 }, tower: { x0: -85, x1: -27, h: 84, parapet: 22, brace: 0.64 } },
+  { crew: [44, 0], front: { x0: 72, x1: 87, h: 36 }, tower: { x0: -84, x1: -28, h: 60, parapet: 16, brace: 0.8 } },
+  { crew: [44, 0], front: { x0: 71, x1: 88, h: 42 }, tower: { x0: -85, x1: -27, h: 84, parapet: 22, brace: 0.8 } },
 ];
 
 // Small silhouette differences. The balance suite checks that they stay fair.
