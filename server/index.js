@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import compression from 'compression';
 import express from 'express';
 import { attachGame } from './sockets.js';
 
@@ -10,6 +11,7 @@ const port = Number(process.env.PORT) || 3000;
 
 const app = express();
 app.disable('x-powered-by');
+app.use(compression());
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
 if (!existsSync(join(dist, 'index.html'))) {
